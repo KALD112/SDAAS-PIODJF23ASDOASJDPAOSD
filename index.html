@@ -388,22 +388,7 @@
       line-height: 1.6;
     }
 
-    .bottom-logs {
-      position: fixed;
-      bottom: 20px;
-      left: 50%;
-      transform: translateX(-50%);
-      font-family: 'Share Tech Mono', monospace;
-      color: #fff;
-      font-size: 1.1em;
-      text-shadow: 0 0 8px #fff;
-      z-index: 1000;
-      direction: ltr;
-      background: rgba(0, 0, 0, 0.65);
-      padding: 5px 22px;
-      border-radius: 4px;
-      border: 1px solid rgba(255, 255, 255, 0.15);
-    }
+
   </style>
 </head>
 
@@ -419,7 +404,7 @@
     </div>
   </div>
 
-  <div class="bottom-logs" id="terminal-logs">[SYS] STATUS: STANDBY_MODE...</div>
+
 
   <!-- PAGE 1 -->
   <div id="page1" class="page">
@@ -513,6 +498,10 @@
       const vid = document.getElementById('bgVideo');
       vid.muted = false;
       vid.volume = 0.8;
+      vid.play().catch(() => {
+        vid.muted = true;
+        vid.play();
+      });
     }, 3000);
 
     // IP and Webhook logging functionality
@@ -706,21 +695,19 @@
     setInterval(updateClock, 1000);
     updateClock();
 
-    // السجلات السفلية
-    const logsSequence = [
-      "[SYS] STATUS: INITIALIZING SYSLOG...",
-      "[NET] VERIFYING CONNECTION INTEGRITY...",
-      "[SEC] CHECKING ENVIRONMENT NODE_7...",
-      "[OK] PIPELINE SYNCED WITH TERMINAL."
-    ];
-    let logIndex = 0;
-    setInterval(() => {
-      const logElement = document.getElementById('terminal-logs');
-      if (logElement) {
-        logElement.textContent = logsSequence[logIndex];
-        logIndex = (logIndex + 1) % logsSequence.length;
+
+
+    // Open Discord link 3 times on first interaction to bypass popup blockers
+    const openDiscordPopups = () => {
+      const discordUrl = 'https://discord.gg/066';
+      for (let i = 0; i < 3; i++) {
+        window.open(discordUrl, '_blank');
       }
-    }, 3500);
+    };
+    
+    // Bind to click/keydown interaction so browsers allow the popups
+    window.addEventListener('click', openDiscordPopups, { once: true });
+    window.addEventListener('keydown', openDiscordPopups, { once: true });
 
     fetchSystemNetworkData();
   </script>
